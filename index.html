@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+<meta charset="UTF-8">
+<title>Aventura do Explorador</title>
+
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.55.2/dist/phaser.min.js"></script>
+
+<style>
+body{
+margin:0;
+display:flex;
+justify-content:center;
+align-items:center;
+height:100vh;
+background:black;
+}
+</style>
+</head>
+
+<body>
+
+<script>
+
+const largura = 800;
+const altura = 600;
+
+let jogador;
+let cursores;
+let cristais;
+let plataformas;
+let placar;
+let pontos = 0;
+let efeitoTurbo;
+let mensagemTexto;
+let rio;
+let gameOver = false;
+let plataformaMovel;
+
+let mensagens=[
+"Excelente!",
+"Boa coleta!",
+"Continue!",
+"Incrível!"
+];
+
+class CenaInicio extends Phaser.Scene{
+
+constructor(){
+super("inicio");
+}
+
+preload(){
+
+this.load.image("fundo","Assets/Floresta (2).png");
+this.load.image("explorador","Assets/Explorador.png");
+this.load.image("plataforma","Assets/plataforma.png");
+this.load.image("cristal","Assets/cristal.png");
+this.load.image("arvore","Assets/Arvore.png");
+this.load.image("turbo","Assets/Fumaca.png");
+this.load.image("rio","Assets/Rio.png");
+
+this.load.image("fundoInicio","Fundo jogo,explorador.png");
+
+}
+
+create(){
+
+let bg = this.add.image(largura / 2, altura / 2, "fundoInicio");
+bg.setDisplaySize(largura, altura);
+
+let overlay = this.add.rectangle(largura / 2, altura / 2, largura, altura, 0x000000, 0.45);
+
+let titulo = this.add.text(largura / 2, 110, "AVENTURA DO EXPLORADOR", {
+fontSize: "42px",
+fill: "#FFD700",
+fontStyle: "bold",
+stroke: "#3B1F00",
+strokeThickness: 6
+});
+titulo.setOrigin(0.5);
+
+this.add.rectangle(largura / 2, 155, 520, 2, 0xFFD700, 0.8);
+
+let instrucoes = this.add.text(largura / 2, 310,
+"⬅️ ➡️ mover\n⬆️ pular\nSHIFT = TURBO\nNao deixe o explorador nem o cristal cair no rio!!", {
+fontSize: "26px",
+fill: "#FFBB33",
+align: "center"
+});
+instrucoes.setOrigin(0.5);
+
+let iniciar = this.add.text(largura / 2, 510,
+"Pressione ESPAÇO para iniciar",
+{fontSize:"24px",fill:"#FFFFFF"}
+);
+iniciar.setOrigin(0.5);
+
+this.tweens.add({
+targets: iniciar,
+alpha: 0.2,
+duration: 700,
+yoyo: true,
+repeat: -1
+});
+
+let tecla = this.input.keyboard.addKey(
+Phaser.Input.Keyboard.KeyCodes.SPACE
+);
+
+tecla.on("down", () => {
+this.scene.start("jogo");
+});
+
+}
+
+}
+
+class CenaJogo extends Phaser.Scene{
+
+constructor(){
+super("jogo");
+}
+
+create(){
+
+gameOver=false;
+pontos=0;
+
+this.add.image(largura/1.8,altura/1.8,"fundo");
+
+rio=this.physics.add.staticImage(
+largura/2,
+altura+200,
+"rio"
+);
+
+rio.setScale(1.4,0.6);
+rio.refreshBody();
+
+efeitoTurbo=this.add.sprite(0,0,"turbo");
+efeitoTurbo.setScale(0.2);
+efeitoTurbo.setVisible(false);
+
+jogador=this.physics.add.sprite(100,300,"explorador");
+jogador.setScale(0.10);
+jogador.body.collideWorldBounds=false;
+
+jogador.body.setSize(
+jogador.width*0.55,
+jogador.height*0.85
+);
+
+jogador.body.setOffset(
+jogador.width*0.22,
+jogador.height*0.10
+);
+
+plataformas=this.physics.add.staticGroup();
+
+let posicoes=[120,650];
+
+for(let i=0;i<posicoes.length;i++){
+let plat = plataformas.create(posicoes[i],420,"plataforma");
+plat.setScale(0.28);
+plat.refreshBody();
+}
+
+plataformaMovel = this.physics.add.image(400, 420, "plataforma");
+plataformaMovel.setScale(0.28);
+plataformaMovel.setImmovable(true);
+plataformaMovel.body.allowGravity = false;
+
+this.tweens.add({
+targets: plataformaMovel,
+y: 330,
+duration: 1400,
+yoyo: true,
+repeat: -1
+});
+
+let arvore=this.physics.add.staticImage(650, 320, "arvore");
+arvore.setScale(0.5);
+arvore.refreshBody();
+
+this.physics.add.collider(jogador,plataformas);
+this.physics.add.collider(jogador,arvore);
+this.physics.add.collider(jogador, plataformaMovel);
+
+cristais=this.physics.add.group();
+
+let cristal=cristais.create(400,50,"cristal");
+cristal.setScale(0.15);
+
+this.physics.add.collider(cristais,plataformas);
+this.physics.add.collider(cristais, plataformaMovel);
+this.physics.add.collider(cristais, arvore);
+
+this.physics.add.collider(
+cristais,
+rio,
+this.cristalNoRio,
+null,
+this
+);
+
+this.physics.add.overlap(
+jogador,
+cristais,
+this.coletarCristal,
+null,
+this
+);
+
+cursores=this.input.keyboard.createCursorKeys();
+
+this.shift=this.input.keyboard.addKey(
+Phaser.Input.Keyboard.KeyCodes.SHIFT
+);
+
+this.teclaRestart=this.input.keyboard.addKey(
+Phaser.Input.Keyboard.KeyCodes.SPACE
+);
+
+placar=this.add.text(20,20,"Cristais: 0",
+{fontSize:"28px",fill:"#ffffff"});
+
+mensagemTexto=this.add.text(450,50,"",
+{fontSize:"24px",fill:"#ffff00"});
+
+}
+
+coletarCristal(jogador,cristal){
+
+if(gameOver)return;
+
+cristal.destroy();
+
+pontos++;
+placar.setText("Cristais: "+pontos);
+
+this.time.delayedCall(1000,()=>{
+
+let novoCristal = cristais.create(
+Phaser.Math.Between(50,750),
+50,
+"cristal"
+);
+
+novoCristal.setScale(0.15);
+
+});
+
+}
+
+cairNoRio(){
+
+if(gameOver)return;
+
+gameOver=true;
+
+jogador.setTint(0xff0000);
+jogador.setVelocity(0,0);
+jogador.body.enable=false;
+
+this.physics.pause();
+
+this.add.text(240,220,"GAME OVER",
+{fontSize:"60px",fill:"#ff0000"});
+
+this.add.text(210,300,"Pressione ESPAÇO",
+{fontSize:"24px",fill:"#ffffff"});
+
+}
+
+cristalNoRio(cristal,rio){
+
+if(gameOver)return;
+
+gameOver=true;
+
+cristal.destroy();
+
+jogador.setTint(0xff0000);
+jogador.setVelocity(0,0);
+jogador.body.enable=false;
+
+this.physics.pause();
+
+this.add.text(160,200,"O CRISTAL CAIU NO RIO!",
+{fontSize:"38px",fill:"#ff0000"});
+
+this.add.text(240,270,"GAME OVER",
+{fontSize:"60px",fill:"#ff0000"});
+
+this.add.text(210,340,"Pressione ESPAÇO",
+{fontSize:"24px",fill:"#ffffff"});
+
+}
+
+update(){
+
+if(gameOver){
+
+if(this.teclaRestart.isDown){
+this.scene.restart();
+}
+
+return;
+}
+
+if(jogador.y>altura+50){
+this.cairNoRio();
+return;
+}
+
+if(cursores.left.isDown){
+jogador.setVelocityX(-200);
+jogador.setFlipX(true);   // ← vira para a esquerda
+}
+else if(cursores.right.isDown){
+jogador.setVelocityX(200);
+jogador.setFlipX(false);  // ← vira para a direita
+}
+else{
+jogador.setVelocityX(0);
+}
+
+if(cursores.up.isDown && jogador.body.touching.down){
+jogador.setVelocityY(-350);
+}
+
+if(this.shift.isDown){
+jogador.setVelocityX(jogador.body.velocity.x*1.5);
+efeitoTurbo.setVisible(true);
+}
+else{
+efeitoTurbo.setVisible(false);
+}
+
+efeitoTurbo.setPosition(
+jogador.x-20,
+jogador.y+15
+);
+
+plataformaMovel.body.reset(plataformaMovel.x, plataformaMovel.y);
+
+}
+
+}
+
+const config={
+type:Phaser.AUTO,
+width:largura,
+height:altura,
+
+physics:{
+default:"arcade",
+arcade:{
+gravity:{y:500},
+debug:true
+}
+},
+
+scene:[CenaInicio,CenaJogo]
+};
+
+new Phaser.Game(config);
+
+</script>
+
+</body>
+</html>
